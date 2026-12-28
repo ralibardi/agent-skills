@@ -135,6 +135,26 @@ Exit code 0 means in sync, 1 means drift, 2 means the audit could not run.
 The `skills-manifest-audit` skill in `skills/` walks an agent through running
 it and reading the report.
 
+The audit is intended for explicit requests. Codex reads its invocation policy
+from `skills/skills-manifest-audit/agents/openai.yaml`. To enforce manual invocation
+in Claude Code, set `"skills-manifest-audit": "user-invocable-only"` under
+[`skillOverrides`](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill)
+in Claude Code settings. This keeps host-specific keys out of shared frontmatter.
+
+## Checking skills
+
+Run `npm test` for the repository checks and
+`python3 -m unittest discover -s skills/contribution-miner/tests` for the Git helper.
+For a full YAML and [Agent Skills](https://agentskills.io/specification) check,
+install [skills-ref](https://github.com/agentskills/agentskills/tree/main/skills-ref)
+in a separate environment and run this from the repository root.
+
+```sh
+for skill in skills/*/; do
+  skills-ref validate "$skill" || exit 1
+done
+```
+
 ## Adding one of my own skills
 
 1. Create `skills/<name>/SKILL.md` with `name` and `description` frontmatter

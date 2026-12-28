@@ -4,7 +4,9 @@ import os
 import subprocess
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,7 +60,9 @@ class ContributionMinerTests(unittest.TestCase):
         }
         run(["git", "commit", "-m", message], repo, env=env)
 
-    def test_git_scan_filters_identity_and_groups_by_month(self):
+    @patch.object(contribution_miner, "date", wraps=date)
+    def test_git_scan_filters_identity_and_groups_by_month(self, clock):
+        clock.today.return_value = date(2026, 5, 15)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             repo = self.make_repo(root)
@@ -99,6 +103,13 @@ class ContributionMinerTests(unittest.TestCase):
             self.assertEqual(evidence["months"][1]["summary"]["commit_count"], 1)
             self.assertIn("TypeScript", evidence["months"][0]["summary"]["top_technologies"])
             self.assertTrue(evidence["months"][0]["is_partial"])
+            self.assertFalse(evidence["months"][1]["is_partial"])
+
+    def test_provider_author_requires_a_matching_identity(self):
+        record = {"author": {"login": "other"}}
+        self.assertFalse(contribution_miner.provider_author_matches(record, {}))
+        self.assertFalse(contribution_miner.provider_author_matches(record, {"github_usernames": ["author"]}))
+        self.assertTrue(contribution_miner.provider_author_matches(record, {"github_usernames": ["other"]}))
 
     def test_merge_provider_keeps_only_merged_authored_prs(self):
         with tempfile.TemporaryDirectory() as tmp:

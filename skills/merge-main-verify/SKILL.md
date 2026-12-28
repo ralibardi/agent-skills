@@ -11,13 +11,18 @@ Merge the latest remote `main` or `master` into the current branch, resolve inte
 
 ## Git Preflight
 
+Proceed with a merge only when authorized. Stop if the checkout is detached,
+a Git operation is in progress or the target branch is unclear. For a verification-only
+request, skip the merge and stash steps, run the applicable checks and report failures
+without editing files.
+
 1. Inspect context:
    - `git branch --show-current`
    - `git status --short`
-   - `git remote -v`
-2. If the worktree has local changes, preserve them with a clearly named stash before merging:
+   - `git remote`
+2. Preserve local changes. If authorized to stash, save them before merging. Otherwise pause if continuing would disturb them.
    - `git stash push -u -m "merge-main-verify pre-merge stash"`
-   - Record that a stash was created so it can be restored later.
+   - Record the exact stash object ID and original branch. Verify that the working tree is clean before merging.
 3. Run `git fetch --prune`.
 4. Choose the base ref:
    - Prefer `origin/main` if it exists.
@@ -37,7 +42,8 @@ Merge the latest remote `main` or `master` into the current branch, resolve inte
 
 ## Command Discovery
 
-Use a Node-first discovery path:
+Use the project’s documented toolchain. The Node and browser checks below apply
+only where the project supports them. Report unavailable checks separately from failures.
 
 1. Inspect `package.json` scripts, lockfiles, repo docs, test configs, and tool configs.
 2. Prefer project scripts over ad hoc commands.
@@ -51,7 +57,7 @@ Use a Node-first discovery path:
    - regular e2e, headed browser, feature flags off
    - regular e2e, headed browser, feature flags on
 4. For headed browser mode, use documented Playwright, Cypress, or equivalent flags/scripts that open a browser window.
-5. Discover feature flag on/off mechanics from scripts, env examples, test config, docs, or local flag tooling. If the mechanism is not explicit, stop and ask.
+5. Discover feature flag on/off mechanics from scripts, env examples, test config, docs, or local flag tooling. Ask if a required flag setting cannot be determined.
 6. Discover telemetry e2e through dedicated scripts, Playwright projects, Cypress specs, tags, grep patterns, or docs. If multiple plausible commands exist, stop and ask.
 7. Discover accessibility checks through scripts or tooling such as `a11y`, `accessibility`, axe, Pa11y, Lighthouse, or accessibility-specific e2e projects/tags.
 
@@ -64,7 +70,7 @@ Use a Node-first discovery path:
 
 ## Verification Ladder
 
-Run checks in this order:
+Run applicable checks in this order. Stop if the same failure recurs without a new diagnosis.
 
 1. lint
 2. build
@@ -89,7 +95,7 @@ Failure handling:
 
 If a pre-merge stash was created:
 
-1. Restore it after the merge result and verification fixes are stable.
+1. If a merge is pending or the working tree is dirty, leave the stash intact and report its ID and the reason. Otherwise confirm the original branch and use `git stash apply --index <object-id>` to restore the saved work.
 2. Resolve any stash-restore conflicts semantically, using the same conflict policy.
 3. Rerun the relevant verification ladder after restoring the stash.
 4. Report whether the stash was applied and whether any stash entry remains.

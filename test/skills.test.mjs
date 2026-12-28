@@ -4,56 +4,71 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// This package has no dependencies, so there is no YAML parser here. These
-// checks catch the frontmatter mistakes that stop skill loaders from reading a
-// skill at all, without parsing YAML in full.
-
 const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
+const fields = new Set(["name", "description", "license", "allowed-tools", "metadata", "compatibility"]);
 
-function frontmatter(path) {
-  const text = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
-  const match = text.match(/^---\n([\s\S]*?)\n---/);
-  assert.ok(match, `${path} must start with a --- frontmatter block`);
-  return match[1].split("\n");
-}
+// Dependency-free checks for the simple frontmatter used here. Use skills-ref
+// for full YAML parsing and validation against the Agent Skills specification.
+function checkSkill(name, text) {
+  assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, "invalid skill name");
+  assert.ok(name.length <= 64, "skill name exceeds 64 characters");
 
-/** Top-level `key: value` lines; block scalars (`>` / `|`) report their indicator as the value. */
-function topLevelFields(lines) {
-  const fields = new Map();
-  for (const line of lines) {
-    const match = line.match(/^([A-Za-z][\w-]*):\s*(.*)$/);
-    if (match) fields.set(match[1], match[2]);
+  const match = text.replaceAll("\r\n", "\n").match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  assert.ok(match, "expected YAML frontmatter followed by Markdown");
+  const [, header, body] = match;
+  assert.ok(body.trim(), "missing skill instructions");
+  assert.doesNotMatch(body, new RegExp(`^---\\nname: ${name}\\ndescription:`, "m"), "second skill document");
+
+  const values = new Map();
+  for (const field of header.matchAll(/^([\w-]+):[ \t]*(.*)((?:\n[ \t]+.*)*)/gm)) {
+    const [, key, value, continuation] = field;
+    assert.ok(fields.has(key), `unsupported frontmatter field: ${key}`);
+    assert.ok(!values.has(key), `duplicate frontmatter field: ${key}`);
+    if (/^[>|][+-]?$/.test(value)) {
+      const lines = continuation.trim().split(/\n[ \t]*/);
+      values.set(key, lines.join(value.startsWith(">") ? " " : "\n"));
+    } else if (/^(["']).*\1$/.test(value)) {
+      values.set(key, value.slice(1, -1));
+    } else {
+      assert.doesNotMatch(value, /: | #/, `quote the YAML value of ${key} or use a block scalar`);
+      values.set(key, value);
+    }
   }
-  return fields;
+  assert.equal(values.get("name"), name, "name must match the folder");
+  const description = values.get("description")?.trim();
+  assert.ok(description, "description is required");
+  assert.ok([...description].length <= 1024, "description exceeds 1024 characters");
+  assert.doesNotMatch(description, /[<>]/, "Codex descriptions cannot contain angle brackets");
 }
+
+test("frontmatter accepts LF and CRLF and checks the full folded description", () => {
+  const text = "---\nname: example\ndescription: >-\n  First line\n  second line\n---\nInstructions";
+  checkSkill("example", text);
+  checkSkill("example", text.replaceAll("\n", "\r\n"));
+  assert.throws(() => checkSkill("example", text.replace("second line", "a".repeat(1024))), /1024/);
+});
+
+test("rejects duplicate documents, missing instructions and unsupported fields", () => {
+  const header = "---\nname: example\ndescription: Example skill\n---\n";
+  const skill = header + "Do the work.\n";
+  assert.throws(() => checkSkill("example", skill + skill), /second skill document/);
+  assert.throws(() => checkSkill("example", header), /missing skill instructions/);
+  assert.throws(
+    () => checkSkill("example", skill.replace("name:", "disable-model-invocation: true\nname:")),
+    /unsupported frontmatter field/,
+  );
+});
 
 const skills = readdirSync(SKILLS_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 
-test("every skill folder has a SKILL.md", () => {
+test("the repository contains skills", () => {
   assert.ok(skills.length > 0);
-  for (const name of skills) {
-    assert.doesNotThrow(() => readFileSync(join(SKILLS_DIR, name, "SKILL.md")));
-  }
 });
 
 for (const name of skills) {
-  test(`${name}: frontmatter has a matching name and a YAML-safe description`, () => {
-    const fields = topLevelFields(frontmatter(join(SKILLS_DIR, name, "SKILL.md")));
-    assert.equal(fields.get("name"), name, "name must match the folder");
-
-    const description = fields.get("description");
-    assert.ok(description, "description is required");
-    const isBlockScalar = /^[>|][+-]?$/.test(description);
-    const isQuoted = /^(["']).*\1$/.test(description);
-    if (!isBlockScalar && !isQuoted) {
-      // A plain scalar cannot contain ": " or " #": YAML reads those as a nested
-      // mapping or a comment, and the whole frontmatter fails to parse.
-      assert.ok(
-        !/: | #/.test(description),
-        'plain description contains ": " or " #"; quote it or use "description: >-"',
-      );
-    }
+  test(`${name}: valid frontmatter and instructions`, () => {
+    checkSkill(name, readFileSync(join(SKILLS_DIR, name, "SKILL.md"), "utf8"));
   });
 }

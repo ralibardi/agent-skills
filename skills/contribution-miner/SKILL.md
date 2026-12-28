@@ -1,6 +1,6 @@
 ---
 name: contribution-miner
-description: Use when analysing a Git repository for a user's authored commits, merged PRs, skills, technologies, project work, architecture patterns, impact evidence, CV bullets, LinkedIn wording, or portfolio-app data.
+description: Extract evidence from authored Git commits and merged pull requests. Use when preparing a contribution history, CV handoff, LinkedIn summary or portfolio dataset for one repository.
 ---
 
 # Contribution Miner
@@ -11,56 +11,60 @@ Mine one repository at a time for evidence-backed career material. Produce a Mar
 
 ## Required Inputs
 
-Before analysis, confirm:
+Use the following inputs from the request and repository. Ask only for missing values.
+
 - Repository path, normally the current working directory.
 - Earliest month to include, in `YYYY-MM`.
 - Identity aliases: Git author names/emails, GitHub usernames, and Azure DevOps identities.
 - Whether any specific names must be sanitized in public-facing output.
 
-Use current partial month first, then walk backward month by month until the earliest month. Always mark the current month as partial.
+Use the requested date range, defaulting to the current month as the end month. Work backwards and mark only the current month as partial.
+
+## Setup
+
+Use Git and Python 3 with the standard library. Resolve [the helper](scripts/contribution_miner.py) relative to this skill’s `SKILL.md`. Set `MINER` to its absolute path and `REPO` to the repository being analysed. Run the commands from a private output directory outside the checkout. Keep identity files and raw evidence out of version control.
 
 ## Workflow
 
 1. Detect the repo and provider from `origin`. Treat the repo as GitHub, Azure DevOps, or local/unknown; do not merge mirrored providers unless the user explicitly says so.
-2. Create an identity file:
+2. Create `identities.json` with at least one Git author name or email. Supply the matching provider identity for PR enrichment. Replace the examples with confirmed aliases.
 
 ```json
 {
-  "git_author_names": ["Ronny Alibardi"],
-  "git_author_emails": ["ronny@example.com"],
-  "github_usernames": ["ronnyalibardi"],
-  "azure_devops_identities": ["Ronny Alibardi"]
+  "git_author_names": ["Alex Example"],
+  "git_author_emails": ["alex@example.com"],
+  "github_usernames": ["alex-example"],
+  "azure_devops_identities": ["Alex Example"]
 }
 ```
 
-3. Run the local Git scan:
+3. Run the local Git scan with the requested start month. Add `--end-month YYYY-MM` for a historical cutoff.
 
 ```bash
-python3 scripts/contribution_miner.py git-scan \
-  --repo . \
+python3 "$MINER" git-scan \
+  --repo "$REPO" \
   --start-month 2024-01 \
-  --end-month 2026-05 \
   --identity-file identities.json \
   --out contribution-evidence.json
 ```
 
-4. If provider tools are available, enrich merged authored PRs. Prefer MCP tools; otherwise use `gh` for GitHub or `az repos pr` / Azure DevOps API output. Save the provider export as JSON and merge it:
+4. If provider tools and a confirmed provider identity are available, export merged PRs with author, merge status, date, number, title and URL. Use the connected provider, `gh` or `az repos pr`. Save the records as a JSON array in `provider-prs.json` and merge them into the Git evidence.
 
 ```bash
-python3 scripts/contribution_miner.py merge-provider \
+python3 "$MINER" merge-provider \
   --git contribution-evidence.json \
   --provider provider-prs.json \
   --out contribution-evidence.enriched.json
 ```
 
-5. Render both outputs:
+5. Render both outputs. Without provider enrichment, use `contribution-evidence.json` in both commands and report that PR coverage was unavailable.
 
 ```bash
-python3 scripts/contribution_miner.py render \
+python3 "$MINER" render \
   --evidence contribution-evidence.enriched.json \
   --out contribution-handoff.md
 
-python3 scripts/contribution_miner.py portfolio \
+python3 "$MINER" portfolio \
   --evidence contribution-evidence.enriched.json \
   --out portfolio-contributions.json
 ```
@@ -69,7 +73,7 @@ python3 scripts/contribution_miner.py portfolio \
 
 - Include authored commits and merged authored PRs only.
 - Exclude PR reviews, approvals, comments, and unmerged PRs from contribution scoring.
-- Keep raw/private evidence traceable in JSON; sanitize CV, LinkedIn, and portfolio display text by default.
+- Treat both outputs as private drafts. Remove private fields, names, repository URLs and identifiers from any public version. Review generated summaries for sensitive details before sharing.
 - Use exact metrics when present. For inferred improvements, include `confidence` and explain the evidence.
 - Capture linked ticket/work-item IDs and titles when provider data exposes them, but do not require deep ticket-system access.
 - Do not invent metrics, business outcomes, project names, or technology usage.

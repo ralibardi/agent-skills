@@ -1,31 +1,26 @@
 ---
 name: skills-manifest-audit
 description: >-
-  Audits the agent skills installed by the `skills` CLI against
-  skills.manifest.json in ralibardi/agent-skills and reports drift: skills
-  installed by hand from sources the manifest does not name, skills missing or
-  installed from the wrong source, stale sync state, and project-level skill
-  copies that shadow a global install. Use when the user asks to audit, check
-  or reconcile their skills, asks why a skill is installed, or before editing
-  the manifest.
-disable-model-invocation: true
+  Compare installed skills with the ralibardi/agent-skills manifest. Use on
+  explicit request to investigate installation drift, unexpected sources,
+  stale records or project copies that shadow global installs.
 ---
 
 # Skills Manifest Audit
 
 ## Goal
 
-Tell the user exactly where the installed skills have drifted from the manifest, and give them the manifest edits or `skills remove` commands that close the gap. Change nothing without being asked: the audit is read-only, and the fix is always the user's decision.
+Run only when the user requests an audit. Report which entries differ from the manifest and suggest a fix for each difference. Keep the audit read-only.
 
 ## Run the audit
 
-From a checkout of `ralibardi/agent-skills`:
+From the root of a `ralibardi/agent-skills` checkout, pass the absolute path of the project being checked.
 
 ```bash
 npm run audit -- --project <repo-path>
 ```
 
-Without a checkout:
+Without a checkout, use the published audit command.
 
 ```bash
 npx --allow-git=root -p github:ralibardi/agent-skills agent-skills-audit --project <repo-path>
@@ -33,7 +28,7 @@ npx --allow-git=root -p github:ralibardi/agent-skills agent-skills-audit --proje
 
 Pass `--project` once per repository the user is working in (the current directory at least). It makes the audit look inside that repo's `.claude/skills` and `.agents/skills` for copies of globally installed skills.
 
-Exit codes: 0 in sync, 1 drift found, 2 the audit could not run (no lock file, bad manifest, missing folder). Treat 1 as a normal result, not a failure.
+The audit exits with 0 when in sync, 1 when it finds drift and 2 when it cannot run. For exit 2, check the lock file, manifest and project paths.
 
 ## Read the report
 
@@ -41,19 +36,25 @@ The report has up to six sections. Explain each one that appears in the user's o
 
 | Section | Meaning | Usual fix |
 |---|---|---|
-| Not in the manifest | Installed with `npx skills add` directly, so the sync neither updates nor removes them. | Add the source to the manifest, or `skills remove` the skills. |
+| Not in the manifest | The personal sync does not manage these sources. The skills CLI may still track their updates. | Add the source to the manifest, or `skills remove` the skills. |
 | Installed from a listed source but not named there | The source is in the manifest with an explicit list, and these names are not on it. | Add the names to the list, or remove the skills. |
 | Listed but not installed | The manifest wants them; the sync has not run since, or failed. | Run the sync. |
 | Installed from a different source | Same skill name, another repo. The sync will reinstall from the listed source. | Run the sync, or change the manifest if the other source is the one wanted. |
 | Tracked by sync state but no longer installed | Bookkeeping only. | None; the next sync forgets them. |
-| Project skills that shadow a global install | A copy inside a repo wins there and will drift from the global one. | Delete the project copy unless it was changed on purpose. Compare the two first. |
+| Project skills that shadow a global install | A project copy may override the global installation. Check which path the host loads. | Compare both copies before recommending removal. |
 
 ## Propose manifest changes
 
-When the user wants to adopt unlisted skills into the manifest, print the proposal and offer it as a diff of `skills.manifest.json`:
+When asked to adopt unlisted skills, generate a proposal and offer it as a diff of `skills.manifest.json`. From a checkout, run the following command.
 
 ```bash
 npm run audit -- --propose
+```
+
+Without a checkout, request the same proposal with the published command.
+
+```bash
+npx --allow-git=root -p github:ralibardi/agent-skills agent-skills-audit --propose
 ```
 
 The proposal appends one source per unlisted repo or folder with the skill names spelled out. Do not switch an adopted source to `"*"` without asking: a wildcard also pulls in every skill that source publishes later.

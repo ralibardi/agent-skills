@@ -7,7 +7,9 @@ description: Write, review or rewrite Azure DevOps Product Backlog Items (PBIs) 
 
 Based on common agile practice (user stories, INVEST, testable acceptance criteria, Definition of
 Ready). It does not copy any existing ticket layout. Where the team has a written Definition of
-Ready or Done, that takes precedence.
+Ready or Done, that takes precedence. Use the project’s actual work item types and
+field definitions. The custom fields below are examples. Keep drafts local unless
+the user authorizes the specific Azure DevOps changes.
 
 ## 1. Pick the type
 
@@ -31,8 +33,10 @@ Ready or Done, that takes precedence.
 
 ## 3. What goes in each field
 
-ADO fields hold HTML. Draft in Markdown, convert it with Python `markdown`
-(`tables`, `fenced_code`, `sane_lists`), and turn `#123456` into mention links:
+Draft in Markdown. For HTML fields, use Python `markdown` with `tables`,
+`fenced_code` and `sane_lists` or an equivalent converter. Format work item
+references such as `#123456` as mention links.
+
 `<a href="https://dev.azure.com/<org>/<project>/_workitems/edit/123456" data-vss-mention="version:1.0">#123456</a>`.
 
 ### Description: the what and the why. Short, readable by a non-developer.
@@ -59,7 +63,7 @@ Keep file paths, steps and code out of the Description. They go in the detail fi
 ### Technical Details (PBI) / Outcome (TBI): the how, for the developer
 
 ```
-### Current state          facts checked on master, with the date: real paths, versions, config keys, who uses what
+### Current state          facts checked on the target branch, with the date: real paths, versions, config keys, who uses what
 ### Proposed change        table | File | Change |, plus "Keep" rows for anything with a similar name that must not be touched
 ### How to verify          local commands, test environment or tenant, numbered manual checks
 ### Release and rollback   environments in order, what to check in each, how to roll back
@@ -73,7 +77,7 @@ Keep file paths, steps and code out of the Description. They go in the detail fi
 - [ ] **Self-contained:** a developer who missed every conversation can start.
 - [ ] **INVEST:** Independent (or blockers linked as Predecessor), Negotiable, Valuable, Estimable, Small (fits one sprint), Testable.
 - [ ] **One deployable change** that can be released and rolled back on its own. Split "fix now" from "rewrite later" and link them.
-- [ ] **Facts verified** against `master`, not a feature branch, and dated.
+- [ ] **Facts verified** against the requested baseline or the repository’s default branch, with the date recorded.
 - [ ] Every dependency (access, tokens, test users, another team's release) has an owner.
 - [ ] Out of scope is stated, and points to where that work lives.
 - [ ] Code snippets are one or two lines at most (a version line, a command). Otherwise link the file and describe the change.
@@ -117,7 +121,7 @@ Right:
 
 ## 7. ADO CLI mechanics
 
-- **Placement:** ask the user for area, iteration and priority. Don't guess.
+- **Placement:** use the requested project, area, iteration and priority. Ask about missing required values.
 - **Create:** use a JSON Patch with `az devops invoke --area wit --resource workitems --route-parameters project="<Project>" type="Product Backlog Item" --http-method POST --media-type application/json-patch+json --in-file patch.json --api-version 7.1`.
   - Don't put `$` before the type name; the route adds it.
   - Dry-run first with `--query-parameters validateOnly=true`.
@@ -127,7 +131,7 @@ Right:
   - Predecessor (on the blocked item): `System.LinkTypes.Dependency-Reverse`
 - **Update:** `az devops invoke` can't PATCH an existing item, because its route needs `type`.
   Use `az boards work-item update --id N --fields "Custom.Outcome=<html>" ...`.
-- **Large HTML values:** call the CLI's own Python
+- **Large HTML values on Windows:** call the CLI's own Python
   (`C:\Program Files\Microsoft SDKs\Azure\CLI2\python.exe -IBm azure.cli ...`) from a Python
   `subprocess` argument list. Read stdout as bytes and decode with `errors="replace"`. Split into
   several calls if the command line goes over about 30,000 characters.

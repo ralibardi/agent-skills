@@ -364,7 +364,7 @@ def provider_author_matches(record: dict[str, Any], identities: dict[str, list[s
     elif author:
         candidates.append(str(author).lower().lstrip("@"))
     known = set(identities.get("github_usernames", [])) | set(identities.get("azure_devops_identities", []))
-    return not known or any(candidate in known for candidate in candidates if candidate)
+    return any(candidate in known for candidate in candidates if candidate)
 
 
 def provider_record_is_merged(record: dict[str, Any]) -> bool:
