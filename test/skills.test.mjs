@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
 
 function frontmatter(path) {
-  const text = readFileSync(path, "utf8");
+  const text = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
   const match = text.match(/^---\n([\s\S]*?)\n---/);
   assert.ok(match, `${path} must start with a --- frontmatter block`);
   return match[1].split("\n");
